@@ -17,5 +17,9 @@ data/processed/sales_subset_raw.csv
 # Jupyter
 .ipynb_checkpoints/
 
+
 # macOS
 .DS_Store
+
+# Environment variables
+.env
