@@ -1,0 +1,7 @@
+scenario,forecast,stock,days_to_expiry,action,approval,why
+1 normal day (stock a bit low),2.3,1.6,3,reorder,pending,Expected demand exceeds stock by 0.71 units.
+2 near-expiry surplus,2.3,5.8,2,markdown,pending,3.49 surplus units and product is approaching expiry. A price reduction is recommended.
+3 unsellable surplus (expires today),2.3,5.8,0,donate,pending,"3.49 surplus units and expiry is within 0 day(s). Donation is recommended before expiry, subject to safety checks."
+4a before shock (normal forecast),2.3,3.7,5,reduce_order,pending,1.39 surplus units. Consider reducing the next order.
+4b holiday shock (forecast x2.5),5.8,3.7,5,reorder,pending,Expected demand exceeds stock by 2.08 units.
+5 edge case: expired product,2.3,4.6,-1,human_review,manual_review_required,Product expiry date has passed. Manual safety review is required.
