@@ -17,6 +17,7 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "scikit-learn>=1.9.1",
     "seaborn>=0.13.2",
+    "streamlit>=1.68.0",
 ]
 
 [project.scripts]
@@ -30,5 +31,6 @@ build-backend = "uv_build"
 dev = [
     "ipykernel>=7.4.0",
     "jupyter>=1.1.1",
+    "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

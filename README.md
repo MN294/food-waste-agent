@@ -1,396 +1,370 @@
-# Food Waste Reduction Agent
+# Food Waste Reduction Agent 🥬
 
-An AI-powered decision-support system designed to help grocery stores reduce food waste by forecasting demand, optimizing inventory decisions, and identifying opportunities for discounts and food donations.
+An AI-powered food waste reduction and inventory system that combines demand forecasting, inventory decision-making, and simulation to help grocery stores reduce food waste while balancing product availability and profitability.
 
 ## 1. Project Overview
 
-Food waste is a significant challenge for grocery retailers. Perishable products have limited shelf lives, and inaccurate demand forecasting can lead to overstocking, spoilage, unnecessary costs, and lost revenue.
+Food waste is a significant challenge for grocery retailers. Overstocking perishable products can lead to spoilage and financial losses, while understocking can result in lost sales and dissatisfied customers.
 
-The **Food Waste Reduction Agent** aims to address this problem by combining machine learning, inventory simulation, and an LLM-powered agent.
+This project develops a food waste reduction agent that combines machine learning forecasting with inventory decision-making. It evaluates predicted demand, current stock, and product expiry information to recommend actions such as:
 
-The system uses historical sales data to forecast daily demand and supports three main actions:
+- **Reorder:** Recommend replenishment when expected demand exceeds available stock.
+- **Reduce order:** Recommend reducing future orders when excess inventory is expected.
+- **Markdown:** Recommend a price reduction for surplus products approaching expiry.
+- **Donate:** Recommend donating surplus products nearing expiry.
+- **Human review:** Flag expired products for manual safety review.
 
-1. **Order and preparation adjustments:** Recommend quantities based on expected demand to reduce overstocking and stockouts.
-2. **Markdown recommendations:** Suggest discounts for products approaching their expiration dates.
-3. **Food donation alerts:** Identify surplus products that are unlikely to be sold before expiry and generate donation alerts.
-
-The project uses simulated inventory and product information, with assumptions documented explicitly. It is intended as a prototype evaluated through historical-data simulation rather than a live retail deployment.
+The project includes a forecasting model, an inventory decision policy, a simulation environment, SQLite-based decision memory, and a Streamlit dashboard.
 
 ## 2. System Architecture
 
-The system follows a utility-based agent approach. Numerical calculations and decisions are handled by deterministic tools, while the LLM orchestrates the workflow, handles edge cases, and explains recommendations.
+The system consists of the following main components:
 
-The main components are:
+The system consists of the following components:
+1. **Data and Perception**: Historical grocery sales, product information, and inventory information.
+2. **Demand Forecasting**: A LightGBM model predicts daily product demand using historical sales and time-based features.
+3. **Decision Policy**: A deterministic inventory policy evaluates predicted demand, available stock, and expiry dates to recommend actions.
+4. **Agent Orchestration**: Coordinates forecasting and decision tools, approval handling, and action execution.
+5. **Memory**: SQLite stores previous decisions, approval statuses, and execution outcomes. Previous rejected decisions can also provide context for subsequent recommendations.
+6. **Human-in-the-Loop (HITL)**: Requires human approval for actions such as reordering, markdowns, and donations.
+7. **Simulation and Dashboard**: Evaluates inventory policies and presents their results through an interactive Streamlit interface.
 
-| Component | Responsibility |
-|---|---|
-| Demand Forecaster | Predicts next-day product demand using LightGBM. |
-| Decision Policy | Evaluates inventory conditions and recommends actions based on expected waste and lost-sales trade-offs. |
-| Inventory Simulator | Simulates daily stock updates, sales, and product expiration. |
-| LLM Orchestrator | Coordinates tools and generates explanations and daily reports. |
-| SQLite Database | Stores inventory information, previous decisions, and outcomes. |
-| Streamlit Dashboard | Presents forecasts, recommendations, and simulation results. |
-
-### High-level workflow
-
-1. Historical sales and inventory information are provided to the system.
-2. The forecasting model estimates demand for the next day.
-3. The decision policy evaluates expected demand against available inventory and expiry information.
-4. The agent recommends ordering adjustments, markdowns, or donations.
-5. Significant decisions can be submitted for human approval.
-6. Decisions and outcomes are recorded for future reference.
-
-The LLM is responsible for orchestration and explanations, not independently guessing inventory quantities or making numerical calculations.
+The project separates numerical forecasting and inventory decisions from the orchestration workflow. The simulator evaluates the operational impact of recommended actions, while the backend supports human approval and action-execution handlers.
 
 ## 3. Dataset
 
-### Source
+The project uses data from the [Corporación Favorita Grocery Sales Forecasting competition](https://www.kaggle.com/competitions/favorita-grocery-sales-forecasting/data).
 
-The project uses a subset of the **Corporación Favorita Grocery Sales Forecasting** dataset.
+The original dataset contains historical grocery sales records from multiple stores and products.
 
-Dataset: [Kaggle – Corporación Favorita Grocery Sales Forecasting](https://www.kaggle.com/competitions/favorita-grocery-sales-forecasting/data)
+### Dataset selection
 
-The original dataset contains historical grocery sales records from Ecuadorian stores.
+To keep the project manageable, a subset was selected using:
 
-### Selected subset
+- **Stores:** 5 selected stores.
+- **Products:** 986 perishable products across 9 product families.
+- **Date range:** August 16, 2016 – August 15, 2017.
+- **Product-store combinations:** 2,588 combinations retained after filtering for sufficient historical records.
+- **Modeling records:** 774,221 rows.
 
-The current forecasting implementation uses:
+The selected product families include Produce, Dairy, Bread/Bakery, Deli, Meats, Poultry, Eggs, Prepared Foods, and Seafood.
 
-| Selection criterion | Value |
-|---|---|
-| Date range | August 16, 2016 – August 15, 2017 |
-| Stores | 5 |
-| Perishable products | 986 initially selected |
-| Eligible store-product combinations | 2,588 |
-| Modeling observations | 774,221 |
+### Data preprocessing
 
-The five selected stores represent different store types and cities:
+The preprocessing stage included:
 
-| Store ID | City | Store Type |
-|---:|---|:---:|
-| 50 | Ambato | A |
-| 11 | Cayambe | B |
-| 54 | El Carmen | C |
-| 38 | Loja | D |
-| 43 | Esmeraldas | E |
+- Filtering the selected stores and perishable products.
+- Removing product-store combinations with insufficient historical observations.
+- Handling negative sales records by excluding them from model training while retaining the raw data.
+- Preparing date-based features and historical sales information.
 
-The initial product selection includes all products marked as perishable in the items metadata.
+## 4. Demand Forecasting
 
-Store-product combinations with fewer than 180 distinct recorded sales days were excluded from the final modeling dataset to retain sufficient historical information.
-
-### Dataset files
-
-The original dataset files used during preprocessing are:
-
-- `train.csv` – Historical daily sales.
-- `items.csv` – Product metadata, including product family and perishability.
-- `stores.csv` – Store metadata.
-- `holidays_events.csv` – Holiday and event information.
-
-These files must be downloaded separately from Kaggle.
-
-**Note:** Raw and processed datasets are not necessarily included in the Git repository. Check the repository's `data/` directory and `.gitignore` for the files shared with the team.
-
-## 4. Data Preprocessing
-
-The preprocessing pipeline includes:
-
-- Selecting the specified date range and five stores.
-- Retaining perishable products using the `perishable` flag.
-- Merging sales records with product and store metadata.
-- Excluding negative sales values from the modeling dataset while retaining the original records in the raw data.
-- Checking for duplicate store-product-date records.
-- Filtering store-product combinations using a minimum history threshold of 180 distinct recorded days.
-- Sorting the resulting data chronologically.
-
-### Important data assumptions
-
-- Negative sales values are excluded from model training and evaluation because they may represent returns or corrections.
-- Missing sales records are not automatically interpreted as zero sales.
-- The dataset contains observed records rather than a fully zero-filled daily calendar.
-- The 180-day history threshold is a practical project choice, not a universal rule.
-
-## 5. Demand Forecasting
-
-### Model
-
-The forecasting component uses **LightGBM Regressor** to predict daily unit sales for individual store-product combinations.
-
-The final selected model is V3.
+A LightGBM regression model was developed to predict daily unit sales for each product-store combination.
 
 ### Features
 
 The model uses:
 
-| Feature | Description |
-|---|---|
-| `lag_1` | Sales recorded one calendar day before the target date. |
-| `lag_7` | Sales recorded seven calendar days before the target date. |
-| `lag_14` | Sales recorded fourteen calendar days before the target date. |
-| `rolling_mean_7d` | Mean of available recorded sales in the previous seven calendar days. |
-| `rolling_mean_14d` | Mean of available recorded sales in the previous fourteen calendar days. |
-| `rolling_mean_30d` | Mean of available recorded sales in the previous thirty calendar days. |
-| `day_of_week` | Day of the week. |
-| `month` | Calendar month. |
-| `onpromotion` | Whether the product is on promotion. |
-| `store_nbr` | Store identifier. |
-| `item_nbr` | Product identifier. |
-| `family` | Product family. |
-
-The rolling features exclude the target date to prevent data leakage. Missing historical observations are not treated as zero sales.
+- Historical sales: lag 1, lag 7, and lag 14.
+- Rolling averages: 7-day, 14-day, and 30-day windows.
+- Calendar features: day of the week and month.
+- Product and store identifiers.
+- Promotion information.
+- Product family.
 
 ### Model evaluation
 
-The dataset was split chronologically:
-
-- **Training period:** August 16, 2016 – July 16, 2017.
-- **Testing period:** July 17, 2017 – August 15, 2017.
-
-The model was evaluated against a seven-day rolling-average baseline using Mean Absolute Error (MAE) and Weighted Absolute Percentage Error (WAPE).
+The LightGBM model was compared against a moving-average baseline using a time-based train-test split.
 
 | Model | MAE | WAPE |
 |---|---:|---:|
 | Moving-average baseline | 3.8507 | 43.58% |
 | LightGBM V1 | 3.6074 | 40.82% |
 | LightGBM V2 | 3.5742 | 40.45% |
-| **LightGBM V3** | **3.5706** | **40.41%** |
+| LightGBM V3 | 3.5706 | 40.41% |
 
-V3 achieved approximately a 7.3% relative improvement over the baseline in both metrics.
+The final model achieved approximately:
 
-**Evaluation note:** The test period was used during model experimentation and selection. Therefore, these results should be considered experimental rather than an independent final benchmark.
+- **7.27% improvement in MAE** compared with the baseline.
+- **7.29% improvement in WAPE** compared with the baseline.
 
-### Forecasting approach
+The forecasting module supports next-day predictions and rolling forecasts over a specified period.
 
-The model performs **one-day-ahead forecasting**.
+**Evaluation note:** The 30-day forecasting evaluation uses actual historical observations from preceding test-period days to generate subsequent one-day-ahead predictions. It is therefore a rolling evaluation, not a recursive forecast in which all future predictions depend only on earlier predictions.
 
-At each simulation step:
-1. Historical sales up to the previous day are provided.
-2. The model predicts demand for the next day.
-3. Actual sales become available after that simulated day.
-4. The history is updated before generating the next forecast.
+## 5. Inventory Decision Policy
 
-This supports a daily forecasting workflow rather than generating an entire future month of predictions at once.
+The decision policy evaluates each product using:
 
-## 6. Using the Forecasting Component
+- Predicted daily demand.
+- Current stock on hand.
+- Product expiry date.
+- Configurable donation and markdown windows.
 
-The reusable forecasting function is located in:
+The policy produces one of the following recommendations:
 
-`src/food_waste_agent/forecasting.py`
-
-The function is:
-
-```python
-forecast_next_day(
-    history_df,
-    eligible_series,
-    target_date,
-    model,
-    category_levels,
-    promotion_schedule=None
-)
-```
-
-### Parameters
-
-| Parameter | Description |
+| Condition | Recommended action |
 |---|---|
-| `history_df` | Historical sales data, including dates, store and product IDs, sales, and product family. |
-| `eligible_series` | The eligible store-product combinations retained during preprocessing. |
-| `target_date` | The date to forecast. It must be exactly one day after the latest date in the supplied history. |
-| `model` | The trained LightGBM V3 model. |
-| `category_levels` | The categorical levels used during model training. |
-| `promotion_schedule` | Optional promotion information for the target date. |
+| Product has expired | Human review |
+| Expected demand exceeds available stock | Reorder |
+| No significant surplus or shortage | No action |
+| Surplus is within the donation window | Donate |
+| Surplus is within the markdown window | Markdown |
+| Other surplus inventory | Reduce order |
 
-### Example
+Human approval is required for operational actions such as reordering, reducing orders, markdowns, and donations. Expired products are flagged for manual review.
 
-```python
-import joblib
-import json
-import pandas as pd
+## 6. Simulation and Evaluation
 
-from food_waste_agent.forecasting import forecast_next_day
+The simulator evaluates three inventory-management policies over a 30-day period:
 
-model = joblib.load("models/food_waste_lgbm_v3.joblib")
+- **Baseline:** A baseline inventory policy.
+- **Rule-based:** A rule-based inventory policy.
+- **Agent:** The proposed agent policy.
 
-with open("models/model_config.json") as f:
-    config = json.load(f)
+The simulation measures waste, donated food, lost sales, revenue, and profit.
 
-predictions = forecast_next_day(
-    history_df=history_df,
-    eligible_series=eligible_series,
-    target_date="2017-08-16",
-    model=model,
-    category_levels=config["category_levels"]
-)
+### Results
 
-print(predictions.head())
-```
+| Metric | Baseline | Rule-based | Agent |
+|---|---:|---:|---:|
+| Wasted food (kg) | 4,298.00 | 4,110.17 | 1,890.81 |
+| Waste cost | 13,035.65 | 12,616.24 | 6,411.21 |
+| Donated food (kg) | 0.00 | 0.00 | 3,705.26 |
+| Lost sales (units) | 67,271.78 | 67,282.11 | 68,892.09 |
+| Lost profit | 53,916.17 | 53,924.65 | 55,035.75 |
+| Revenue | 1,024,048.90 | 1,026,000.00 | 1,024,043.30 |
+| Profit | 400,600.37 | 400,129.36 | 395,385.79 |
 
-The example assumes that `history_df` and `eligible_series` have already been prepared and loaded.
+### Key findings
 
-### Forecast output
+Compared with the baseline, the agent achieved:
 
-The function returns a DataFrame with the following columns:
+- **56.01% reduction in wasted food.**
+- **50.82% reduction in waste cost.**
+- **3,705.26 kg of food donated.**
+- Approximately **7,411 estimated meal-equivalents**, assuming 0.5 kg of food per meal.
+- A **1.30% decrease in profit.**
+- A **2.41% increase in lost sales units.**
 
-| Column | Description |
+These results illustrate the trade-off between reducing food waste and maintaining sales and profitability.
+
+The meal-equivalent figure is an estimate based on the stated assumption; it does not represent the number of meals actually served.
+
+## 7. Streamlit Dashboard
+
+The Streamlit dashboard provides an interface for exploring the simulation results and demonstrating the agent's decision-making process.
+
+It contains three main sections:
+
+### Simulation Overview
+
+Displays key performance indicators and comparisons between the baseline, rule-based, and agent policies, including:
+
+- Waste reduction.
+- Waste cost.
+- Donated food.
+- Daily waste trends.
+- Policy performance.
+
+### Agent Actions
+
+Displays the actions generated by the agent during the simulation, including reorder, markdown, reduce-order, and donation recommendations.
+
+### Scenario Demo
+
+Allows users to experiment with inventory conditions by changing:
+
+- Predicted demand.
+- Current stock.
+- Days until expiry.
+
+The dashboard evaluates the inputs using the inventory decision policy and displays the recommended action, surplus or shortage, and explanation.
+
+### Full Agent Demonstration
+
+The Scenario Demo also includes a **Run Full Agent on This Scenario** button.
+
+When clicked, it calls the backend `run_agent()` function using the current forecast and inventory inputs. This demonstrates the complete backend workflow, including:
+
+1. Evaluating the inventory scenario.
+2. Generating recommendations.
+3. Saving decisions in SQLite memory.
+4. Processing human-approval requirements.
+5. Calculating agent metrics.
+
+The dashboard displays the resulting recommendations and metrics.
+
+The demonstration uses a separate database at `data/demo_memory.db` to keep demo decisions separate from the main agent memory database.
+
+**Important:** This button demonstrates the backend orchestration workflow. Since the demo call does not provide approval responses or registered action handlers, actions requiring approval are not physically executed. The simulation is responsible for demonstrating the operational effects of inventory actions.
+
+## 8. Agent Memory and Human-in-the-Loop
+
+The backend uses SQLite to store:
+
+- Product and store identifiers.
+- Predicted demand and stock levels.
+- Recommended actions and explanations.
+- Approval statuses.
+- Action execution outcomes.
+- Decision timestamps.
+
+The approval workflow distinguishes between pending, approved, rejected, and manual-review-required decisions.
+
+Actions requiring human approval are blocked until approval is provided. The action executor also checks approval status and the availability of a registered handler before attempting execution.
+
+Agent metrics include the number of decisions, success rate, and human-in-the-loop rate.
+
+The human-in-the-loop rate represents the proportion of decisions requiring human involvement, including pending, approved, rejected, and manual-review-required decisions.
+
+## 9. Assumptions and Limitations
+
+Some operational information is not available directly in the Favorita dataset. Therefore, the simulation uses documented assumptions for:
+
+
+| Assumption | Value / Description |
 |---|---|
-| `date` | Forecast date. |
-| `store_nbr` | Store identifier. |
-| `item_nbr` | Product identifier. |
-| `family` | Product family. |
-| `onpromotion` | Promotion status used for the forecast. |
-| `predicted_sales` | Predicted daily unit sales. |
+| Shelf life | Simulated by product family |
+| Unit weight | 0.5 kg per product unit |
+| Product prices | Simulated by product family |
+| Product costs | Simulated by product family |
+| Safety stock | 1.3 × predicted demand |
+| Lean safety target | 1.0 × predicted demand |
+| Markdown discount | 25% |
+| Markdown demand uplift | 1.3 × demand |
+| Meals-equivalent | 0.5 kg per meal |
 
-The current implementation clips negative predictions to zero.
 
-**Promotion assumption:** If no promotion schedule is provided, the function assumes `onpromotion=False`. For more realistic forecasts, provide known promotion information.
+Limitations:
 
-## 7. Repository Structure
+- **Initial inventory:** The simulation starts with zero inventory, which results in a high number of reorder recommendations on the first day.
+- **Feature engineering:** Forecasting lag and rolling features use date-aware historical observations rather than automatically treating every missing date as zero.
+- **Missing sales records:** The simulator treats missing product-store sales records as zero demand. This may underestimate demand for some sparse product series.
+- **Forecast evaluation:** The test period was also used during model experimentation, so the results should be considered indicative rather than an independent final benchmark.
+- **Synthetic operational data:** Inventory and expiry information are simulated rather than obtained from real store inventory systems.
+- **Environmental impact:** CO₂e savings are not reported because validated food-category emission factors were not incorporated into the simulation.
 
-The repository is organized as follows:
+The results should therefore be interpreted as an experimental evaluation under the project's assumptions, not as a guarantee of real-world performance.
+
+## 10. Technology Stack
+
+- **Programming language:** Python
+- **Data processing:** pandas, NumPy
+- **Machine learning:** LightGBM, scikit-learn
+- **Visualization:** Matplotlib, Streamlit
+- **Database:** SQLite
+- **Testing:** pytest
+- **Environment and package management:** uv
+- **Version control:** Git and GitHub
+
+## 11. Project Structure
+
 
 ```text
 food-waste-agent/
-│
 ├── data/
 │   ├── raw/
 │   └── processed/
-│
 ├── models/
 │   ├── food_waste_lgbm_v3.joblib
 │   └── model_config.json
-│
 ├── notebooks/
 │   ├── 01_dataset_exploration.ipynb
 │   └── 02_feature_engineering.ipynb
-│
 ├── outputs/
 │   ├── next_day_predictions.csv
-│   └── v3_test_predictions.csv
-│
+│   ├── v3_test_predictions.csv
+│   ├── forecast_30_days.csv
+│   └── impact_metrics.csv
 ├── src/
 │   └── food_waste_agent/
-│       ├── __init__.py
-│       └── forecasting.py
-│
-├── .gitignore
-├── .python-version
-├── pyproject.toml
-├── uv.lock
+│       ├── agent_tools.py
+│       ├── approval.py
+│       ├── decision_policy.py
+│       ├── forecasting.py
+│       ├── memory.py
+│       ├── orchestrator.py
+│       └── action_executor.py
+├── app.py
+├── simulator.py
+├── sim_daily.csv
+├── sim_summary.csv
+├── sim_actions.csv
 └── README.md
 ```
 
-Some directories may contain additional files as development continues.
 
-### Important files
+## 12. Setup and Execution
 
-| File | Purpose |
-|---|---|
-| `notebooks/01_dataset_exploration.ipynb` | Dataset inspection, subset selection, data exploration, and initial preprocessing.|
-| `notebooks/02_feature_engineering.ipynb` | Feature engineering, LightGBM training, model evaluation, and next-day forecasting implementation. |
-| `src/food_waste_agent/forecasting.py` | Reusable next-day forecasting function. |
-| `models/food_waste_lgbm_v3.joblib` | Trained LightGBM model. |
-| `models/model_config.json` | Model configuration and categorical feature information. |
-| `outputs/next_day_predictions.csv` | Example next-day predictions. |
-| `outputs/v3_test_predictions.csv` | Predictions generated on the test period for evaluation. |
-
-## 8. Installation and Setup
 
 ### Prerequisites
 
 - Python 3.12
-- [uv](https://docs.astral.sh/uv/)
+- `uv`
 - Git
 
-### Clone the repository
+### Installation
+
+Clone the repository:
 
 ```bash
 git clone https://github.com/MN294/food-waste-agent.git
 cd food-waste-agent
 ```
 
-### Install dependencies
+Install the project dependencies:
 
 ```bash
 uv sync
 ```
 
-### Import the forecasting function
+Place the required Favorita dataset files in `data/raw/` and ensure the processed dataset and model files are available in their respective directories.
 
-```python
-from food_waste_agent.forecasting import forecast_next_day
+### Run the simulation
+
+```bash
+uv run python simulator.py
 ```
 
-If using Jupyter notebooks, make sure the notebook kernel is using the project's `.venv` environment.
+The simulator generates daily results, policy summaries, and action counts.
 
-## 9. Team Responsibilities
+### Launch the dashboard
 
-The project is divided into three main areas:
+```bash
+uv run streamlit run app.py
+```
 
-| Team Member | Responsibilities |
-|---|---|
-| **Person A – Data/ML + Frontend** | Data selection and preprocessing, feature engineering, LightGBM forecasting, model evaluation, Streamlit dashboard, visualizations, and README coordination. |
-| **Person B – Agent/Backend** | Agent tools and interfaces, decision policy, LLM orchestration, SQLite decision memory, human-in-the-loop approval, agent-level metrics, and responsible-AI notes. |
-| **Person C – Simulation/Evaluation** | Inventory and waste simulator, baseline and rule-based policies, daily inventory updates, expiry tracking, markdown and donation simulation, and simulation outcome collection. |
+The dashboard opens in the browser and displays the simulation results and interactive scenario demo.
+### Run tests
 
-All team members should understand the overall system and its main design decisions.
+```bash
+uv run pytest
+```
 
-## 10. Simulation and Evaluation
+Some optional components may require environment variables. Store API credentials in a local `.env` file and never commit that file to GitHub.
 
-The project evaluates the impact of the agent by replaying historical data over a 30–60 day simulation period.
+## 13. Future Improvements
 
-Three policies are compared:
+Potential future improvements include:
 
-1. **Baseline:** No markdowns or donations.
-2. **Rule-based policy:** Simple predefined inventory and expiry rules.
-3. **AI Agent:** Forecast-informed decisions coordinated by the LLM agent and decision policy.
+- Integrating the complete agent orchestration workflow with the Streamlit dashboard.
+- Completing a two-stage human approval and action-execution interface.
+- Incorporating validated product-specific environmental emission factors.
+- Evaluating the model on an independent holdout period.
+- Testing with real inventory and shelf-life information.
+- Improving the simulation's initial inventory and demand assumptions.
 
-### Impact metrics
+## 14. Team Contributions
 
-The simulation should report:
+The project was developed collaboratively by a team of three:
 
-- Units and kilograms of food wasted.
-- Waste cost.
-- Lost sales due to stockouts.
-- Profit.
-- Estimated CO₂e avoided, using a documented emission factor.
-- Kilograms donated and meals-equivalent.
-
-### Agent-level metrics
-
-The agent should also be evaluated using:
-
-- Tool-call success rate.
-- Human-in-the-loop approval rate.
-- Average response or tool-call latency.
-
-All simulation results are based on historical data and simulated assumptions, not observations from a live grocery store.
-
-## 11. Assumptions and Limitations
-
-The following limitations should be considered when interpreting results:
-
-- Product shelf life, unit weight, cost, selling price, and CO₂e per kilogram are simulated values.
-- The selected stores and products form a project subset and are not necessarily representative of all grocery stores.
-- Missing sales records are not automatically treated as zero demand.
-- The current forecasting model uses historical sales, promotion status, calendar features, and product/store identifiers. Holiday features are not currently included in V3.
-- Forecasting is performed one day ahead, with actual simulated sales becoming available before the next forecast.
-- Promotion status defaults to false when no schedule is supplied.
-- Simulation results depend on the assumptions and policies used.
-
-These assumptions should be clearly stated in the final presentation.
-
-## 12. Future Improvements
-
-Potential extensions include:
-
-- Incorporating holiday and external-event features into forecasting.
-- Improving inventory and shelf-life data.
-- Evaluating the model on a separate untouched test period.
-- Refining the markdown policy using observed simulated outcomes.
-- Improving donation allocation and reporting.
-- Testing the system under unexpected demand changes.
+- **Person A(Mariam) – Data,ML, and Frontend:** Data selection and preprocessing, feature engineering, demand forecasting, model evaluation, and Streamlit dashboard.
+- **Person B(Jana) – Agent and Backend:** Decision policy, agent tools, orchestration, SQLite memory, human approval, and agent-level metrics.
+- **Person C(Alaa) – Simulation and Evaluation:** Inventory simulator, baseline and rule-based policies, markdown and donation simulation, and impact evaluation.
 
 ---
 
-**Project status:** The data preprocessing and initial LightGBM forecasting component have been implemented. Agent orchestration, inventory simulation, decision policies, and dashboard integration are developed as separate team components and should be updated here as they are completed.
+**Note:** This project is an academic prototype. Its reported impact metrics are based on simulated inventory operations and should not be interpreted as measured real-world savings or environmental impact.
+

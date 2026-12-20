@@ -12,7 +12,7 @@ wheels/
 # Dataset files
 data/raw/*
 data/processed/sales_subset_raw.csv
-
+data/demo_memory.db
 
 # Jupyter
 .ipynb_checkpoints/
